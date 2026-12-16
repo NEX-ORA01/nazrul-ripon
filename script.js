@@ -29,7 +29,7 @@ setTimeout(() => $('#loader').remove(), 700);
 
 /* ID card (adapted from portfolio-effects, 01-id-card) */
 (() => {
-  const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: innerWidth < 800 ? 0.68 : 0.5 };
+  const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: 0.5 };
   const SEGMENTS = 12;    // points in the strap
   const GRAVITY = 0.55;   // higher = heavier, faster drop
   const DAMPING = 0.982;  // lower = stops swinging sooner
