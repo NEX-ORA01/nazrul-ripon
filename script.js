@@ -5,7 +5,10 @@ const CONTENT = {
   tagline: 'AI website developer. I turn ideas into working websites with AI.',
   about: 'I am a vibe coder and AI website developer. I build websites with Claude, Gemini and ChatGPT, keep the code on GitHub and ship it on Vercel.',
   tools: ['Claude', 'Gemini', 'ChatGPT', 'Vercel', 'GitHub'],
-  projects: [{ name: 'PDF-Ghor', url: 'https://pdfghor.xyz/' }],
+  projects: [
+    { name: 'খবরসেতু', url: 'https://khoborersetu.xyz/', thumb: 'assets/khoborersetu.webp', desc: 'দেশ আজ যা নিয়ে কথা বলছে, এক পাতায়।' },
+    { name: 'PDF ঘর', url: 'https://pdfghor.xyz/', thumb: 'assets/pdfghor.webp', desc: 'সব PDF কাজ, এক জায়গায়। ১০০% ফ্রি, বাংলা সাপোর্ট।' }
+  ],
   email: 'nazrullislamriipon@gmail.com',
   whatsapp: '+8801309771853',
   socials: [] // e.g. { name: 'GitHub', url: 'https://github.com/yourname' }
@@ -15,7 +18,9 @@ const C = CONTENT, $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('[data-c]').forEach(e => e.textContent = C[e.dataset.c]);
 $('#tools').innerHTML = C.tools.map(t => `<li>${t}</li>`).join('');
-$('#projects').innerHTML = C.projects.map(p => `<a class="project" href="${p.url}" target="_blank" rel="noopener"><div class="thumb">${p.thumb ? `<img src="${p.thumb}" alt="" style="width:100%;border-radius:16px">` : p.name}</div><b>${p.name}</b><span>${new URL(p.url).hostname}</span><i>Visit site</i></a>`).join('');
+$('#projects').innerHTML = C.projects.map(p => `<a class="pc" href="${p.url}" target="_blank" rel="noopener"><img src="${p.thumb}" alt="${p.name}" loading="lazy"><div><b>${p.name}</b><p>${p.desc || ''}</p><i>${new URL(p.url).hostname} ↗</i></div></a>`).join('');
+const rail = $('#projects'), by = d => rail.scrollBy({ left: d * (rail.firstElementChild.offsetWidth + 16), behavior: 'smooth' });
+$('#prev').onclick = () => by(-1); $('#next').onclick = () => by(1);
 $('#mail').href = 'mailto:' + C.email; $('#mail').textContent = C.email;
 $('#wa').href = 'https://wa.me/' + C.whatsapp.replace(/\D/g, ''); $('#wa').textContent = 'WhatsApp ' + C.whatsapp;
 $('#socials').innerHTML = C.socials.map(s => `<a href="${s.url}" target="_blank" rel="noopener">${s.name}</a>`).join('');
@@ -24,7 +29,7 @@ setTimeout(() => $('#loader').remove(), 700);
 
 /* ID card (adapted from portfolio-effects, 01-id-card) */
 (() => {
-  const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: 0.5 };
+  const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: innerWidth < 800 ? 0.68 : 0.5 };
   const SEGMENTS = 12;    // points in the strap
   const GRAVITY = 0.55;   // higher = heavier, faster drop
   const DAMPING = 0.982;  // lower = stops swinging sooner
@@ -170,6 +175,7 @@ setTimeout(() => $('#loader').remove(), 700);
   const CONFIG = { label: 'let’s collab', link: '#contact', speedTest: true };
   const $ = s => document.querySelector(s), frame = $('#venomFrame'), hit = $('#venomHit');
   hit.textContent = CONFIG.label; hit.href = CONFIG.link;
+  if (matchMedia('(pointer: coarse)').matches) { hit.href = 'https://wa.me/' + C.whatsapp.replace(/\D/g, ''); hit.target = '_blank'; hit.rel = 'noopener'; }
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
   let slow = false; try { slow = localStorage.getItem('goo-slow') === '1'; } catch (e) {}
   if (!fine || still || slow) { frame.remove(); return; }
