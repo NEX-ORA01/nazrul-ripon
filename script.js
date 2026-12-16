@@ -30,6 +30,7 @@ setTimeout(() => $('#loader').remove(), 700);
 /* ID card (adapted from portfolio-effects, 01-id-card) */
 (() => {
   const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: 0.5 };
+  let tiltX = 0;
   const SEGMENTS = 12;    // points in the strap
   const GRAVITY = 0.55;   // higher = heavier, faster drop
   const DAMPING = 0.982;  // lower = stops swinging sooner
@@ -109,7 +110,7 @@ setTimeout(() => $('#loader').remove(), 700);
       const vx = clamp((p.x - p.px) * DAMPING, -MAX_SPEED, MAX_SPEED);
       const vy = clamp((p.y - p.py) * DAMPING, -MAX_SPEED, MAX_SPEED);
       p.px = p.x; p.py = p.y;
-      p.x += vx; p.y += vy + GRAVITY;
+      p.x += vx + tiltX; p.y += vy + GRAVITY;
     }
     if (drag) { // pull the grabbed spot of the card toward the pointer
       const g = bilinear(drag.u, drag.v), dx = drag.x - g.x, dy = drag.y - g.y;
@@ -167,7 +168,33 @@ setTimeout(() => $('#loader').remove(), 700);
     pts.forEach((p) => { p.x += dx; p.px += dx; }); anchor.x = nx; pts[0].x = pts[0].px = nx;
   });
 
-    setTimeout(() => { build(); render(); kick(); }, 700);
+  
+  /* Phone motion: tilt the phone and the card swings, shake it and the card shakes (Android and iPhone) */
+  const onTilt = (e) => { if (e.gamma == null || still) return; tiltX = clamp(e.gamma / 60, -1, 1) * 0.28; kick(); };
+  const onShake = (e) => {
+    const a = e.acceleration; if (!a || still || !pts.length) return;
+    const ax = clamp(a.x || 0, -25, 25), ay = clamp(a.y || 0, -25, 25);
+    if (Math.abs(ax) + Math.abs(ay) < 2) return;
+    pts.forEach((p) => { if (p.w) { p.px += ax * 0.5; p.py -= ay * 0.5; } }); kick();
+  };
+  const listen = () => { addEventListener('deviceorientation', onTilt); addEventListener('devicemotion', onShake); };
+  const askMotion = () => {
+    const reqs = [window.DeviceOrientationEvent, window.DeviceMotionEvent].filter((E) => E && typeof E.requestPermission === 'function');
+    return Promise.all(reqs.map((E) => E.requestPermission())).then((r) => r.every((x) => x === 'granted'));
+  };
+  let gotMotion = false;
+  if (matchMedia('(pointer: coarse)').matches && !still) {
+    listen(); // Android: works right away
+    addEventListener('deviceorientation', (e) => { if (e.gamma != null) gotMotion = true; });
+    // iPhone: Safari sends nothing until the visitor taps once to allow motion
+    setTimeout(() => {
+      if (gotMotion || !(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')) return;
+      const btn = document.createElement('button'); btn.className = 'mo'; btn.type = 'button'; btn.textContent = 'Tap to enable tilt';
+      stage.classList.add('needs-mo'); stage.appendChild(btn);
+      btn.addEventListener('click', () => askMotion().then((ok) => { if (ok) { btn.remove(); stage.classList.remove('needs-mo'); } else btn.textContent = 'Motion blocked in settings'; }).catch(() => { btn.textContent = 'Motion not available'; }));
+    }, 1800);
+  }
+  setTimeout(() => { build(); render(); kick(); }, 700);
 })();
 
 /* 3D goo button (Venom Button by exteestudio, MIT) */
