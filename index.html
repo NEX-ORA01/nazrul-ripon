@@ -5,17 +5,46 @@
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600&family=Geist+Mono&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/mask-reveal.css"><link rel="stylesheet" href="style.css">
 </head><body>
-<div id="loader">● Loading</div>
-<nav><a href="#">Ripon</a><a href="#work">Work</a><a href="#process">Process</a><a href="#about">About</a><a class="btn" href="#contact">Let’s talk</a></nav>
+<div id="bar"></div><div id="loader">● REC <span id="rec">00:00:00:00</span></div>
+<nav><a href="#">nazrul ripon</a><a href="#work">Work</a><a href="#process">Process</a><a href="#about">About</a><a class="btn" href="#contact">Let’s talk</a></nav>
 <header>
 <div><span class="badge">Available for new projects</span><h1 data-c="name"></h1><p data-c="tagline"></p>
 <div class="row"><a class="btn" href="#work">See my work</a><a class="btn ghost" href="#contact">Start a project</a></div><ul id="tools"></ul></div>
-<div id="stage"><svg><path id="strap" fill="none" stroke="#ff3b2f" stroke-width="24"/><text font-size="10" fill="#fff" dy="3.5" font-family="monospace"><textPath href="#strap" id="straptext"></textPath></text></svg>
-<div id="card"><small><span>CREW PASS</span><em>● REC</em></small><img src="assets/id.webp" alt="Portrait"><small><em data-c="title"></em></small><strong data-c="name"></strong><small><span>ID · 2026 · NR-01</span><span>▌▍▌▌▍▌▍</span></small></div></div>
+<div id="stage">
+    <svg class="lanyard" aria-hidden="true">
+      <path id="strapPath" class="lanyard__strap" d="" />
+      <!-- the text that runs along the strap -->
+      <text class="lanyard__text"><textPath href="#strapPath" id="strapText"></textPath></text>
+    </svg>
+
+    <div class="card" id="card" role="img" aria-label="ID card. You can drag it.">
+      <div class="card__inner">
+        <div class="card__clip" aria-hidden="true"><span></span></div>
+        <div class="card__slot" aria-hidden="true"></div>
+        <div class="card__head"><span>CREW PASS</span><span class="card__rec"><i></i>REC</span></div>
+        <div class="card__photo">
+          <img id="cardPhoto" alt="" draggable="false" />
+          <span class="card__corner tl"></span><span class="card__corner tr"></span>
+          <span class="card__corner bl"></span><span class="card__corner br"></span>
+        </div>
+        <div class="card__role" id="cardRole"></div>
+        <div class="card__name" id="cardName"></div>
+        <div class="card__foot" aria-hidden="true"><span class="card__code" id="cardCode"></span><span class="card__bars"></span></div>
+        <div class="card__holo" aria-hidden="true"></div>
+      </div>
+    </div>
+    <p class="hint" id="hint">Grab the card ↑</p>
+  </div>
 </header>
 <div class="strip"><div><span>Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • </span><span>Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • Vibe coding • AI websites • Prompting • Claude • GitHub • Vercel • </span></div></div>
 <section id="work"><h2>Selected work</h2><div id="projects"></div></section>
-<section id="process"><h2>How a website comes together</h2><div class="steps"><div><h3>Idea</h3><p>Understand what the site needs to do.</p></div><div><h3>Prompt and build</h3><p>Build it with AI, one piece at a time.</p></div><div><h3>Test and fix</h3><p>Check it on phone and desktop, fix what breaks.</p></div><div><h3>Deploy</h3><p>Push to GitHub and go live on Vercel.</p></div></div></section>
+<section id="process"><h2>How a website comes together</h2>
+<div class="tlw"><div class="tline" id="tl"><div class="tlt"><span>PROJECT · site.v2</span><span id="tc">00:00:00</span></div>
+<div class="tk"><b>P1</b><div class="lane"><i style="left:2%;width:24%;background:#7c3aed">Idea</i><i style="left:30%;width:30%;background:#7c3aed99">Prompt</i></div></div>
+<div class="tk"><b>C1</b><div class="lane"><i style="left:14%;width:40%;background:#2563eb">Build with AI</i><i style="left:58%;width:26%;background:#2563eb99">Fix bugs</i></div></div>
+<div class="tk"><b>V1</b><div class="lane"><i style="left:40%;width:30%;background:#16a34a">Preview</i><i style="left:72%;width:18%;background:#16a34a99">Test</i></div></div>
+<div class="tk"><b>D1</b><div class="lane"><i style="left:76%;width:22%;background:#ea580c">Deploy</i></div></div><u id="ph"></u></div></div>
+<div class="steps" id="steps"><div><h3>Idea</h3><p>Understand what the site needs to do.</p></div><div><h3>Prompt and build</h3><p>Build it with AI, one piece at a time.</p></div><div><h3>Test and fix</h3><p>Check phone and desktop, fix what breaks.</p></div><div><h3>Deploy</h3><p>Push to GitHub, go live on Vercel.</p></div></div></section>
 <section id="about" class="about">
 <div class="mr"><div class="mr-frame" tabindex="0"><img src="assets/me-front.webp" alt="My photo"><img class="mr-top" src="assets/me-mask.webp" alt=""><span class="mr-ring"></span></div><p class="mr-note">Hover the photo</p></div>
 <div><h2>About me</h2><p data-c="about"></p><ul class="row"><li>AI websites</li><li>Fast building</li><li>Easy deploy</li></ul></div>
@@ -23,8 +52,8 @@
 <section id="contact"><div class="contact"><h2>Let’s build something useful.</h2><a id="mail"></a>
 <div class="row"><button class="btn ghost" id="copy">Copy email</button><a class="btn ghost" id="wa" target="_blank" rel="noopener"></a></div><div id="socials"></div></div></section>
 <footer data-c="name"></footer>
-<div class="goo"><div id="goo"><i></i><i id="blob"></i></div><a href="#contact">let’s collab</a></div>
-<svg width="0" height="0" style="position:absolute"><filter id="gooey"><feGaussianBlur in="SourceGraphic" stdDeviation="9"/><feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 22 -9"/></filter></svg>
+<iframe class="venom-frame" id="venomFrame" title="Let's collab button" aria-hidden="true" tabindex="-1"></iframe>
+<a class="venom-hit" id="venomHit">let’s collab</a>
 <i class="cur dot"></i><i class="cur ring"></i><i class="cur halo"></i>
 <script src="script.js"></script><script src="assets/mask-reveal.js"></script>
 </body></html>

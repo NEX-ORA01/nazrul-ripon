@@ -15,77 +15,231 @@ const C = CONTENT, $ = s => document.querySelector(s);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 document.querySelectorAll('[data-c]').forEach(e => e.textContent = C[e.dataset.c]);
 $('#tools').innerHTML = C.tools.map(t => `<li>${t}</li>`).join('');
-$('#projects').innerHTML = C.projects.map(p => `<a class="project" href="${p.url}" target="_blank" rel="noopener"><b>${p.name}</b><span>${new URL(p.url).hostname}</span><i>Visit site</i></a>`).join('');
+$('#projects').innerHTML = C.projects.map(p => `<a class="project" href="${p.url}" target="_blank" rel="noopener"><div class="thumb">${p.thumb ? `<img src="${p.thumb}" alt="" style="width:100%;border-radius:16px">` : p.name}</div><b>${p.name}</b><span>${new URL(p.url).hostname}</span><i>Visit site</i></a>`).join('');
 $('#mail').href = 'mailto:' + C.email; $('#mail').textContent = C.email;
 $('#wa').href = 'https://wa.me/' + C.whatsapp.replace(/\D/g, ''); $('#wa').textContent = 'WhatsApp ' + C.whatsapp;
 $('#socials').innerHTML = C.socials.map(s => `<a href="${s.url}" target="_blank" rel="noopener">${s.name}</a>`).join('');
 $('#copy').onclick = e => navigator.clipboard.writeText(C.email).then(() => e.target.textContent = 'Copied', () => e.target.textContent = 'Select the email to copy');
 setTimeout(() => $('#loader').remove(), 700);
 
-/* Hanging ID card: Verlet rope */
+/* ID card (adapted from portfolio-effects, 01-id-card) */
 (() => {
-  const stage = $('#stage'), card = $('#card'), path = $('#strap'), N = 12;
-  $('#straptext').textContent = `${C.title} • ${C.name} • `.toUpperCase().repeat(6);
-  let p, L, ax, drag = null, raf = 0, rest = 0;
-  function init() {
-    ax = stage.clientWidth / 2; L = innerWidth < 800 ? 110 : 190;
-    const off = still ? 0 : -(L + 420);
-    p = Array.from({ length: N + 1 }, (_, i) => { const y = L * i / N + off, x = ax + (still ? 0 : i * 4); return { x, y, ox: x, oy: y }; });
-    render(); go();
+  const CONFIG = { name: C.name, role: C.title, code: "ID · 2026 · NR-01", photo: "assets/me-cut.webp", strapText: `${C.title} • ${C.name} • `.toUpperCase(), anchorX: 0.5 };
+  const SEGMENTS = 12;    // points in the strap
+  const GRAVITY = 0.55;   // higher = heavier, faster drop
+  const DAMPING = 0.982;  // lower = stops swinging sooner
+  const MAX_SPEED = 16;   // speed limit so a hard throw can't fling the card off screen
+  const CLIP_GAP = 16;
+
+  const $ = (s) => document.querySelector(s);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // fill in the card
+  $("#cardName").textContent = CONFIG.name;
+  $("#cardRole").textContent = CONFIG.role;
+  $("#cardCode").textContent = CONFIG.code;
+  $("#cardPhoto").src = CONFIG.photo;
+  $("#strapText").textContent = CONFIG.strapText.repeat(8);
+
+  const stage = $("#stage"), card = $("#card"), inner = $(".card__inner"), holo = $(".card__holo"), strap = $("#strapPath"), hint = $("#hint");
+  let W, H, anchor, segLen, pts = [], cons = [], drag = null, hasDragged = false, settled = 0;
+
+  function build() {
+    W = card.offsetWidth; H = card.offsetHeight;
+    const sh = stage.clientHeight;
+    const restTop = Math.max(110, (sh - H) / 2 - 20);      // where the card ends up
+    const ropeLen = Math.max(60, restTop - CLIP_GAP + 20);
+    anchor = { x: stage.clientWidth * CONFIG.anchorX, y: -20 };
+    segLen = ropeLen / SEGMENTS;
+    pts = []; cons = [];
+    // start high above the screen so it drops in
+    const lift = reduceMotion ? 0 : ropeLen + H + 60, sway = reduceMotion ? 0 : 90;
+    for (let i = 0; i <= SEGMENTS; i++) {
+      const t = i / SEGMENTS, x = anchor.x + sway * t, y = anchor.y + i * segLen - lift * t;
+      pts.push({ x, y, px: x, py: y, w: i === 0 ? 0 : 1 }); // w = 0 means pinned (the anchor)
+    }
+    const clip = pts[SEGMENTS], top = clip.y + CLIP_GAP, cx = clip.x + (reduceMotion ? 0 : 30);
+    [[cx - W / 2, top], [cx + W / 2, top], [cx + W / 2, top + H], [cx - W / 2, top + H]]
+      .forEach(([x, y]) => pts.push({ x, y, px: x, py: y, w: 0.35 }));
+    const [TL, TR, BR, BL] = [SEGMENTS + 1, SEGMENTS + 2, SEGMENTS + 3, SEGMENTS + 4];
+    // strap: may go slack but never stretches (the jerk when it goes tight makes the bounce)
+    for (let i = 0; i < SEGMENTS; i++) cons.push({ a: i, b: i + 1, len: segLen, stretchOnly: true });
+    // clip to the two top corners, then a rigid card
+    const d = Math.hypot(W / 2, CLIP_GAP), diag = Math.hypot(W, H);
+    cons.push({ a: SEGMENTS, b: TL, len: d }, { a: SEGMENTS, b: TR, len: d },
+      { a: TL, b: TR, len: W }, { a: TR, b: BR, len: H }, { a: BR, b: BL, len: W }, { a: BL, b: TL, len: H },
+      { a: TL, b: BR, len: diag }, { a: TR, b: BL, len: diag });
+    card.classList.add("ready");
   }
+
+  const corners = () => pts.slice(SEGMENTS + 1, SEGMENTS + 5);
+
+  function solve() {
+    for (const c of cons) {
+      const A = pts[c.a], B = pts[c.b];
+      const dx = B.x - A.x, dy = B.y - A.y, dist = Math.hypot(dx, dy) || 0.0001;
+      if (c.stretchOnly && dist <= c.len) continue;
+      const diff = (dist - c.len) / dist, wsum = A.w + B.w;
+      if (!wsum) continue;
+      A.x += dx * diff * (A.w / wsum); A.y += dy * diff * (A.w / wsum);
+      B.x -= dx * diff * (B.w / wsum); B.y -= dy * diff * (B.w / wsum);
+    }
+  }
+
+  // a point on the card from (u, v) = (0..1 across, 0..1 down)
+  function bilinear(u, v) {
+    const [a, b, c, d] = corners();
+    return {
+      x: (1-u)*(1-v)*a.x + u*(1-v)*b.x + u*v*c.x + (1-u)*v*d.x,
+      y: (1-u)*(1-v)*a.y + u*(1-v)*b.y + u*v*c.y + (1-u)*v*d.y,
+      w: [(1-u)*(1-v), u*(1-v), u*v, (1-u)*v],
+    };
+  }
+
   function step() {
-    for (let i = 1; i <= N; i++) {
-      const q = p[i]; if (drag && i === N) continue;
-      let vx = (q.x - q.ox) * .982, vy = (q.y - q.oy) * .982, v = Math.hypot(vx, vy);
-      if (v > 16) { vx *= 16 / v; vy *= 16 / v; }
-      q.ox = q.x; q.oy = q.y; q.x += vx; q.y += vy + .55;
+    for (const p of pts) {
+      if (!p.w) continue;
+      const vx = clamp((p.x - p.px) * DAMPING, -MAX_SPEED, MAX_SPEED);
+      const vy = clamp((p.y - p.py) * DAMPING, -MAX_SPEED, MAX_SPEED);
+      p.px = p.x; p.py = p.y;
+      p.x += vx; p.y += vy + GRAVITY;
     }
-    for (let k = 0; k < 30; k++) for (let i = 0; i < N; i++) {
-      const a = p[i], b = p[i + 1], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-      if (d <= L / N) continue;
-      const fa = i === 0 ? 0 : 1, fb = drag && i === N - 1 ? 0 : 1, f = (d - L / N) / d / (fa + fb || 1);
-      a.x += dx * f * fa; a.y += dy * f * fa; b.x -= dx * f * fb; b.y -= dy * f * fb;
+    if (drag) { // pull the grabbed spot of the card toward the pointer
+      const g = bilinear(drag.u, drag.v), dx = drag.x - g.x, dy = drag.y - g.y;
+      corners().forEach((p, i) => { const k = g.w[i] * 1.6; p.x += dx * k; p.y += dy * k; p.px = lerp(p.px, p.x, 0.25); p.py = lerp(p.py, p.y, 0.25); });
     }
-    p[0].x = ax; p[0].y = 0;
+    for (let i = 0; i < 14; i++) solve();
   }
+
   function render() {
-    const e = p[N], a = p[N - 3];
-    path.setAttribute('d', 'M' + p.map(q => q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' L'));
-    card.style.transform = `translate(${e.x - 125}px,${e.y - 8}px) rotate(${-Math.atan2(e.x - a.x, Math.max(e.y - a.y, 1))}rad) scale(var(--s))`;
+    const [TL, TR, , BL] = corners();
+    const ax = (TR.x - TL.x) / W, ay = (TR.y - TL.y) / W, bx = (BL.x - TL.x) / H, by = (BL.y - TL.y) / H;
+    card.style.transform = `matrix(${ax},${ay},${bx},${by},${TL.x},${TL.y})`;
+    // small 3D tilt from how fast the card moves
+    const cxv = (TL.x - TL.px + TR.x - TR.px) / 2, cyv = (TL.y - TL.py + BL.y - BL.py) / 2;
+    const ry = clamp(cxv * 2.2, -40, 40), rx = clamp(-cyv * 1.2, -25, 25);
+    inner.style.transform = `perspective(900px) rotateY(${ry}deg) rotateX(${rx}deg)`;
+    holo.style.setProperty("--gx", `${50 + ry * 1.5 + Math.atan2(ay, ax) * 60}%`);
+    holo.style.setProperty("--gy", `${50 + rx * 1.5}%`);
+    // strap: a smooth curve through the rope points
+    let d = `M ${pts[0].x} ${pts[0].y - 40} L ${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < SEGMENTS; i++) d += ` Q ${pts[i].x} ${pts[i].y} ${(pts[i].x + pts[i+1].x) / 2} ${(pts[i].y + pts[i+1].y) / 2}`;
+    d += ` L ${pts[SEGMENTS].x} ${pts[SEGMENTS].y + 6}`;
+    strap.setAttribute("d", d);
+    if (!hasDragged) {
+      const [, , BR, BL2] = corners();
+      hint.style.left = `${(BR.x + BL2.x) / 2}px`; hint.style.top = `${Math.max(BR.y, BL2.y) + 22}px`;
+      settled = Math.abs(cxv) + Math.abs(cyv) < 0.6 ? settled + 1 : 0;
+      hint.classList.toggle("show", settled > 30);
+    }
   }
-  function loop() {
-    step(); render();
-    const moving = p.reduce((m, q) => Math.max(m, Math.abs(q.x - q.ox) + Math.abs(q.y - q.oy)), 0);
-    rest = moving < .05 ? rest + 1 : 0;
-    raf = drag || rest < 30 ? requestAnimationFrame(loop) : 0;
-  }
-  function go() { rest = 0; if (!raf && !still) raf = requestAnimationFrame(loop); }
-  const move = ev => { const b = stage.getBoundingClientRect(), e = p[N]; e.x = ev.clientX - b.left - drag.x; e.y = ev.clientY - b.top - drag.y; };
-  card.addEventListener('pointerdown', ev => { if (still) return; const b = stage.getBoundingClientRect(); drag = { x: ev.clientX - b.left - p[N].x, y: ev.clientY - b.top - p[N].y }; card.setPointerCapture(ev.pointerId); go(); });
-  card.addEventListener('pointermove', ev => drag && move(ev));
-  const up = () => { if (!drag) return; drag = null; const e = p[N]; e.ox = e.x - (e.x - e.ox) * .5; e.oy = e.y - (e.y - e.oy) * .5; go(); };
-  card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
-  let w = innerWidth; addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; init(); } });
-  setTimeout(init, 700);
+
+  let running = false, calm = 0;
+  const loop = () => { step(); render(); let v = 0; for (const p of pts) v += Math.abs(p.x - p.px) + Math.abs(p.y - p.py); calm = v < .4 && !drag ? calm + 1 : 0; if (calm < 40) requestAnimationFrame(loop); else running = false; };
+  const kick = () => { calm = 0; if (!running) { running = true; requestAnimationFrame(loop); } };
+
+  // drag with mouse or finger
+  const local = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  card.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); kick();
+    const p = local(e), [TL, TR, , BL] = corners();
+    const ux = TR.x - TL.x, uy = TR.y - TL.y, vx = BL.x - TL.x, vy = BL.y - TL.y, rx = p.x - TL.x, ry = p.y - TL.y;
+    drag = { u: clamp((rx * ux + ry * uy) / (W * W), 0, 1), v: clamp((rx * vx + ry * vy) / (H * H), 0, 1), ...p };
+    card.classList.add("dragging"); card.setPointerCapture(e.pointerId);
+    if (!hasDragged) { hasDragged = true; hint.classList.remove("show"); }
+  });
+  card.addEventListener("pointermove", (e) => { if (drag) Object.assign(drag, local(e)); });
+  const release = () => { drag = null; card.classList.remove("dragging"); pts.forEach((p) => { p.px = lerp(p.px, p.x, 0.6); p.py = lerp(p.py, p.y, 0.6); }); };
+  card.addEventListener("pointerup", release);
+  card.addEventListener("pointercancel", release);
+
+  // keep the strap attached when the window size changes
+  addEventListener("resize", () => {
+    if (!anchor) return;
+    const nx = stage.clientWidth * CONFIG.anchorX, dx = nx - anchor.x;
+    pts.forEach((p) => { p.x += dx; p.px += dx; }); anchor.x = nx; pts[0].x = pts[0].px = nx;
+  });
+
+    setTimeout(() => { build(); render(); kick(); }, 700);
 })();
 
-/* Goo button and cursor ring: mouse devices only */
-if (!still && matchMedia('(pointer: fine)').matches) {
-  const blob = $('#blob'), goo = $('#goo'), dots = [...document.querySelectorAll('.cur')];
-  const at = dots.map(() => [-99, -99]); let mx = -99, my = -99, bx = 0, by = 0, raf = 0;
-  const tick = () => {
-    let moving = 0;
-    dots.forEach((d, i) => { const k = [1, .2, .12][i], q = at[i]; q[0] += (mx - q[0]) * k; q[1] += (my - q[1]) * k; d.style.transform = `translate3d(${q[0]}px,${q[1]}px,0)`; moving += Math.abs(mx - q[0]) + Math.abs(my - q[1]); });
-    const b = goo.getBoundingClientRect(); let dx = mx - (b.left + b.width / 2), dy = my - (b.top + b.height / 2);
-    if (Math.hypot(dx, dy) > 180) dx = dy = 0;
-    bx += (dx - bx) * .15; by += (dy - by) * .15; blob.style.transform = `translate(${bx}px,${by}px)`;
-    moving += Math.abs(dx - bx) + Math.abs(dy - by);
-    raf = moving > .3 ? requestAnimationFrame(tick) : 0;
+/* 3D goo button (Venom Button by exteestudio, MIT) */
+(() => {
+  const CONFIG = { label: 'let’s collab', link: '#contact', speedTest: true };
+  const $ = s => document.querySelector(s), frame = $('#venomFrame'), hit = $('#venomHit');
+  hit.textContent = CONFIG.label; hit.href = CONFIG.link;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  let slow = false; try { slow = localStorage.getItem('goo-slow') === '1'; } catch (e) {}
+  if (!fine || still || slow) { frame.remove(); return; }
+  let geo = null, ready = false, rect = null;
+  // Time a few real goo frames. Smooth needs ~16 ms per frame for everything; the goo gets 10 ms at most.
+  function gpuFastEnough() {
+    try {
+      const w = frame.contentWindow, v = w.VenomButton, cv = w.document.getElementById("stage");
+      const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const sync = () => { probe.drawImage(cv, 0, 0, 1, 1); probe.getImageData(0, 0, 1, 1); }; // waits for the GPU
+      v._debug.paused = true; sync();
+      const t = [];
+      for (let i = 0; i < 5; i++) { const s = performance.now(); v._debug.advance(1 / 240); sync(); t.push(performance.now() - s); }
+      v._debug.paused = false;
+      t.sort((a, b) => a - b);
+      return t[2] < 10;
+    } catch { return false; }
+  }
+
+  // put the invisible link exactly over the 3D pill
+  const measure = () => { rect = frame.getBoundingClientRect(); };
+  const place = () => {
+    if (!geo || !ready) return;
+    measure();
+    Object.assign(hit.style, { left: `${rect.left + geo.cx - geo.hw}px`, top: `${rect.top + geo.cy - geo.hh}px`, width: `${geo.hw * 2}px`, height: `${geo.hh * 2}px` });
   };
-  addEventListener('pointermove', e => {
-    mx = e.clientX; my = e.clientY;
-    const t = e.target, hot = t.closest('a,button,#card'), hide = t.closest('.mr-frame');
-    dots.forEach(d => { d.classList.toggle('hot', !!hot); d.style.opacity = hide ? 0 : 1; });
-    if (!raf) raf = requestAnimationFrame(tick);
+  // forward the mouse to the frame (it can't see the mouse itself)
+  const send = (t, e) => {
+    if (!ready || !rect) return;
+    frame.contentWindow.postMessage({ venom: "ptr", t, x: e ? e.clientX - rect.left : 0, y: e ? e.clientY - rect.top : 0, pt: e ? e.pointerType : "mouse" }, "*");
+  };
+  addEventListener("pointermove", (e) => send("move", e), { passive: true });
+  addEventListener("pointerdown", (e) => send("down", e), { passive: true });
+  addEventListener("pointerup", (e) => send("up", e), { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => send("leave"));
+  addEventListener("blur", () => send("leave"));
+  addEventListener("resize", () => { measure(); send("layout"); place(); });
+
+  // messages from the frame: "ready", "layout" (where the pill is), "engaged" (goo is holding the cursor)
+  addEventListener("message", (m) => {
+    if (m.source !== frame.contentWindow || !m.data) return;
+    const d = m.data;
+    if (d.venom === "layout") { geo = d; place(); }
+    if (d.venom === "ready") setTimeout(() => {
+      if (CONFIG.speedTest && !gpuFastEnough()) { frame.remove(); try { localStorage.setItem("goo-slow", "1"); } catch (e) {} return; }
+      ready = true; measure(); document.documentElement.classList.add("goo-ready"); place();
+    }, 400);
+    if (d.venom === "engaged") document.documentElement.classList.toggle("venom-engaged", !!d.on);
   });
+
+  const go = () => { frame.src = `collab/venom.html?label=${encodeURIComponent(CONFIG.label)}`; };
+  setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(go, { timeout: 3000 }) : go()), 3500);
+})();
+
+/* Cursor ring, nav, progress line, process timeline, loader */
+if (!still && matchMedia('(pointer: fine)').matches) {
+  const dots = [...document.querySelectorAll('.cur')], at = dots.map(() => [-99, -99]); let mx = -99, my = -99, raf = 0;
+  const tick = () => { let m = 0; dots.forEach((d, i) => { const k = [1, .2, .12][i], q = at[i]; q[0] += (mx - q[0]) * k; q[1] += (my - q[1]) * k; d.style.transform = `translate3d(${q[0]}px,${q[1]}px,0)`; m += Math.abs(mx - q[0]) + Math.abs(my - q[1]); }); raf = m > .3 ? requestAnimationFrame(tick) : 0; };
+  addEventListener('pointermove', e => { mx = e.clientX; my = e.clientY; const t = e.target, hot = t.closest('a,button,.card'), hide = t.closest('.mr-frame'); dots.forEach(d => { d.classList.toggle('hot', !!hot); d.style.opacity = hide ? 0 : 1; }); if (!raf) raf = requestAnimationFrame(tick); });
 }
+(() => {
+  const nav = $('nav'), bar = $('#bar'), tl = $('#tl'), ph = $('#ph'), tc = $('#tc'), steps = [...document.querySelectorAll('#steps div')]; let last = 0, q = 0;
+  const upd = () => {
+    q = 0; const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? y / max : 0})`; nav.classList.toggle('hide', y > last && y > 120); last = y;
+    const r = tl.parentElement.getBoundingClientRect(), p = Math.min(1, Math.max(0, (innerHeight - r.top) / (innerHeight * .8 + r.height)));
+    tl.style.transform = `rotateX(${still ? 0 : (1 - Math.min(1, p * 2)) * 38}deg)`;
+    const k = Math.min(1, Math.max(0, (p - .35) / .5)); ph.style.left = `calc(56px + (100% - 74px) * ${k})`;
+    tc.textContent = '00:00:' + String(Math.round(k * 59)).padStart(2, '0'); steps.forEach((s, i) => s.classList.toggle('on', k > 0 && i <= Math.min(3, Math.floor(k * 4))));
+  };
+  addEventListener('scroll', () => { if (!q) q = requestAnimationFrame(upd); }, { passive: true }); upd();
+  let f = 0; const rec = setInterval(() => { f += 7; $('#rec') && ($('#rec').textContent = '00:00:00:' + String(Math.min(f, 24)).padStart(2, '0')); }, 90); setTimeout(() => clearInterval(rec), 700);
+})();
